@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import importlib
+import re
 import sys
 from dataclasses import dataclass
 from pathlib import Path
@@ -107,10 +108,18 @@ class CheckPipeline:
         return None
 
 
+_MODULE_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)*$")
+_CLASS_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+
+
 def _class_from_module(path: str) -> type:
     module_name, sep, class_name = path.partition(":")
     if not sep or not module_name or not class_name:
         raise ValueError(f"check module {path!r} must look like 'package.module:Class'")  # noqa: TRY003
+    if not _MODULE_RE.match(module_name):
+        raise ValueError(f"check module name {module_name!r} contains invalid characters")  # noqa: TRY003
+    if not _CLASS_RE.match(class_name):
+        raise ValueError(f"check class name {class_name!r} contains invalid characters")  # noqa: TRY003
     # User checks live beside the bot YAMLs, in the folder pump_bot runs from;
     # that folder is on the path only while the check imports.
     cwd = str(Path.cwd())
@@ -118,6 +127,7 @@ def _class_from_module(path: str) -> type:
     if added:
         sys.path.insert(0, cwd)
     try:
+        # nosemgrep: python.lang.security.audit.non-literal-import.non-literal-import
         module = importlib.import_module(module_name)
     except Exception as e:
         raise ValueError(  # noqa: TRY003
